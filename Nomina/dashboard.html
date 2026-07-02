@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Gestión de Nómina</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <link rel="icon" type="image/x-icon" href="./imagenes/unnamed.png">
+</head>
+<body class="bg-gray-100 min-h-screen">
+
+    <nav class="bg-blue-700 text-white p-4 shadow-md flex justify-between items-center">
+        <div>
+            <h1 class="text-xl font-bold">Sistema de Nómina</h1>
+            <p class="text-xs opacity-80">Bienvenido: <span id="navDocName" class="font-semibold">...</span> (<span id="navDocRole" class="italic">...</span>)</p>
+        </div>
+        <button id="logoutBtn" class="bg-red-500 hover:bg-red-600 px-4 py-2 rounded text-sm font-semibold transition">
+            Cerrar Sesión
+        </button>
+    </nav>
+
+    <div class="p-6 max-w-7xl mx-auto space-y-6">
+
+        <!-- ===== GESTIÓN DE USUARIOS (solo Administrador) ===== -->
+        <div id="sectionUsuarios" class="bg-white rounded-lg shadow-md hidden">
+            <button id="toggleUsuariosBtn" class="w-full flex justify-between items-center p-5 text-left hover:bg-gray-50 transition rounded-lg">
+                <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                    👥 Gestión de Usuarios
+                    <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-semibold ml-1">Solo Administrador</span>
+                </h2>
+                <span id="toggleUsuariosIcon" class="text-gray-500 text-xl font-bold transition-transform">▼</span>
+            </button>
+            <div id="usuariosPanel" class="hidden border-t px-5 pb-5 pt-4 space-y-4">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div class="flex-1">
+                        <input type="text" id="searchUsuarios" placeholder="🔍 Buscar por nombre, email o rol..." class="w-full p-2 border rounded text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                    <button id="addUsuarioBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded text-sm font-semibold transition shadow whitespace-nowrap">
+                        ➕ Agregar Usuario
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-indigo-700 text-white text-sm uppercase">
+                                <th class="p-3 border border-indigo-600">Email</th>
+                                <th class="p-3 border border-indigo-600">Nombre</th>
+                                <th class="p-3 border border-indigo-600">Cédula</th>
+                                <th class="p-3 border border-indigo-600">Rol</th>
+                                <th class="p-3 border border-indigo-600 text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usuariosTableBody" class="text-gray-600 text-sm">
+                            <tr><td colspan="5" class="p-4 text-center text-gray-400">Cargando usuarios...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="sectionAdmin" class="bg-white p-6 rounded-lg shadow-md hidden space-y-6">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                    📁 Carga Masiva de Nómina por Excel
+                </h2>
+                <button id="downloadTemplateBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-semibold flex items-center gap-2 transition shadow">
+                    📥 Descargar Plantilla Excel
+                </button>
+            </div>
+
+            <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-blue-500 transition bg-gray-50">
+                <input type="file" id="excelFile" accept=".xlsx, .xls" class="hidden" />
+                <label for="excelFile" class="cursor-pointer text-blue-600 hover:text-blue-800 font-medium block">
+                    Haga clic aquí para seleccionar su archivo de Excel (.xlsx)
+                </label>
+                <p id="fileName" class="mt-2 text-sm text-gray-600 font-medium"></p>
+            </div>
+            
+            <div class="flex gap-4 items-center">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Período / Fecha de Carga</label>
+                    <input type="date" id="periodoInput" class="p-2 border rounded text-sm w-48 outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div class="pt-5">
+                    <button id="uploadBtn" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded text-sm font-semibold transition shadow">
+                        CARGA MASIVA NOMINA
+                    </button>
+                </div>
+            </div>
+            <p id="uploadStatus" class="mt-2 text-sm font-semibold"></p>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-md">
+            <!-- Encabezado colapsable -->
+            <button id="toggleHistorialBtn" class="w-full flex justify-between items-center p-5 text-left hover:bg-gray-50 transition rounded-t-lg">
+                <h2 class="text-xl font-bold text-gray-800">📋 Historial de Pagos de Nómina</h2>
+                <span id="toggleHistorialIcon" class="text-gray-500 text-xl font-bold ml-2">▼</span>
+            </button>
+
+            <!-- Panel colapsable -->
+            <div id="historialPanel" class="border-t px-6 pb-6 pt-4">
+            <div class="flex gap-2 flex-wrap mb-4">
+                <button id="addRegistroBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-semibold transition shadow whitespace-nowrap hidden">
+                    ➕ Agregar Registro
+                </button>
+                <button onclick="exportarTabla()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded text-sm font-semibold transition shadow whitespace-nowrap">
+                    💾 Exportar a Excel
+                </button>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3 mb-2">
+                <div class="flex-1">
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">🔍 Buscar por nombre</label>
+                    <input type="text" id="searchNombre" placeholder="Escribe un nombre..." class="w-full p-2 border rounded text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div class="flex-1">
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">🪪 Buscar por cédula</label>
+                    <input type="text" id="searchCedula" placeholder="Escribe una cédula..." class="w-full p-2 border rounded text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3 mb-4 items-end">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">📅 Fecha desde</label>
+                    <input type="date" id="filterFechaDesde" class="p-2 border rounded text-sm outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-44" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">📅 Fecha hasta</label>
+                    <input type="date" id="filterFechaHasta" class="p-2 border rounded text-sm outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-44" />
+                </div>
+                <div>
+                    <button id="clearFiltersBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded text-sm font-medium transition w-full sm:w-auto">
+                        ✕ Limpiar filtros
+                    </button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-gray-200 text-gray-700 text-sm uppercase">
+                            <th class="p-3 border">Cédula</th>
+                            <th class="p-3 border">Nombre</th>
+                            <th class="p-3 border">Usuario LiveTrade</th>
+                            <th class="p-3 border text-center">Puntos Efectivos</th>
+                            <th class="p-3 border">Neto a Pagar</th>
+                            <th class="p-3 border">
+                                <button id="sortFechaBtn" onclick="toggleSortFecha()" class="flex items-center gap-1 hover:text-blue-700 transition font-bold uppercase text-xs w-full">
+                                    Período / Fecha
+                                    <span id="sortFechaIcon" class="text-base leading-none text-gray-400">↕</span>
+                                </button>
+                            </th>
+                            <th id="thCapacitacion" class="p-3 border text-center hidden">
+                                <div class="flex flex-col items-center gap-1">
+                                    <span id="btnCapacitacionLabel" class="text-xs font-bold text-purple-700">📚 Cap. $<span id="precioCapLabel">67.000</span></span>
+                                    <button id="editPrecioCapBtn" class="text-xs text-gray-500 hover:text-purple-600 underline leading-none">✏️ editar precio</button>
+                                </div>
+                            </th>
+                            <th id="thAgregar18" class="p-3 border text-center hidden">
+                                <span class="text-xs font-bold text-orange-700">➕ $18.000</span>
+                            </th>
+                            <th id="thAcciones" class="p-3 border text-center hidden">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="nominaTableBody" class="text-gray-600 text-sm">
+                        <tr><td colspan="7" class="p-4 text-center">Cargando datos...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Controles de paginación -->
+            <div class="flex flex-col sm:flex-row justify-between items-center gap-3 mt-4">
+                <div class="flex items-center gap-2 text-sm text-gray-600">
+                    <span>Mostrar</span>
+                    <select id="pageSizeSelect" class="border rounded px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-blue-400 bg-white">
+                        <option value="5">5</option>
+                        <option value="10" selected>10</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                    <span>registros por página</span>
+                    <span id="nominaInfo" class="ml-2 text-gray-400 text-xs"></span>
+                </div>
+                <div id="nominaPaginacion" class="flex items-center gap-1"></div>
+            </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== HISTORIAL GENERAL ===== -->
+    <div class="p-6 max-w-7xl mx-auto">
+        <div class="bg-white p-6 rounded-lg shadow-md">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+                <div>
+                    <h2 class="text-xl font-bold text-gray-800">📊 Historial General por Usuario</h2>
+                    <p class="text-xs text-gray-500 mt-1">Suma total del Neto a Pagar agrupado por usuario. Se actualiza automáticamente al cambiar el Historial de Nómina.</p>
+                </div>
+                <button onclick="exportarHistorialGeneral()" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded text-sm font-semibold transition shadow whitespace-nowrap">
+                    💾 Exportar a Excel
+                </button>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3 mb-2">
+                <div class="flex-1">
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">🔍 Buscar por nombre o usuario</label>
+                    <input type="text" id="searchGeneral" placeholder="Escribe nombre o usuario LiveTrade..." class="w-full p-2 border rounded text-sm outline-none focus:ring-2 focus:ring-teal-500" />
+                </div>
+                <div class="flex-1">
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">🪪 Buscar por cédula</label>
+                    <input type="text" id="searchGeneralCedula" placeholder="Escribe una cédula..." class="w-full p-2 border rounded text-sm outline-none focus:ring-2 focus:ring-teal-500" />
+                </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3 mb-4 items-end">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">📅 Fecha desde</label>
+                    <input type="date" id="filterGeneralFechaDesde" class="p-2 border rounded text-sm outline-none focus:ring-2 focus:ring-teal-500 w-full sm:w-44" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">📅 Fecha hasta</label>
+                    <input type="date" id="filterGeneralFechaHasta" class="p-2 border rounded text-sm outline-none focus:ring-2 focus:ring-teal-500 w-full sm:w-44" />
+                </div>
+                <div>
+                    <button id="clearGeneralBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded text-sm font-medium transition w-full sm:w-auto">
+                        ✕ Limpiar filtros
+                    </button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table id="tablaHistorialGeneral" class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-teal-700 text-white text-sm uppercase">
+                            <th class="p-3 border border-teal-600">Cédula</th>
+                            <th class="p-3 border border-teal-600">Nombre</th>
+                            <th class="p-3 border border-teal-600">Usuario LiveTrade</th>
+                            <th class="p-3 border border-teal-600 text-center">Total Puntos</th>
+                            <th class="p-3 border border-teal-600 text-center"># Registros</th>
+                            <th class="p-3 border border-teal-600">Total Neto a Pagar</th>
+                        </tr>
+                    </thead>
+                    <tbody id="generalTableBody" class="text-gray-600 text-sm">
+                        <tr><td colspan="6" class="p-4 text-center">Cargando...</td></tr>
+                    </tbody>
+                    <tfoot id="generalTableFoot"></tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="editModal" class="fixed inset-0 bg-gray-900 bg-opacity-50 flex items-center justify-center hidden z-50">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md m-4">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">✏️ Editar Registro de Nómina</h3>
+            <input type="hidden" id="editDocId" />
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Cédula</label>
+                    <input type="text" id="editCedula" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Nombre</label>
+                    <input type="text" id="editNombre" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Usuario LiveTrade</label>
+                    <input type="text" id="editUsuario" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Puntos Efectivos</label>
+                    <input type="number" id="editPuntos" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Neto a Pagar ($)</label>
+                    <input type="number" id="editNeto" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Período / Fecha</label>
+                    <input type="date" id="editPeriodo" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+            </div>
+
+            <div class="mt-6 flex gap-3 justify-end">
+                <button id="cancelEditBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded text-sm font-medium transition">
+                    Cancelar
+                </button>
+                <button id="saveEditBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-semibold transition">
+                    Guardar Cambios
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+        import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+        import { getFirestore, collection, writeBatch, doc, query, where, getDocs, getDoc, deleteDoc, updateDoc, setDoc, addDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+        window.exportarTabla = function() {
+            // Exportar TODOS los registros filtrados (no solo la página visible)
+            const busqueda = (document.getElementById('searchNombre')?.value || '').toLowerCase().trim();
+            const busquedaCedula = (document.getElementById('searchCedula')?.value || '').trim();
+            const fechaDesde = document.getElementById('filterFechaDesde')?.value || '';
+            const fechaHasta = document.getElementById('filterFechaHasta')?.value || '';
+
+            let registros = nominasData.filter(({ data }) => {
+                const coincideNombre = !busqueda || (data.nombre || '').toLowerCase().includes(busqueda);
+                const coincideCedula = !busquedaCedula || String(data.cedula || '').includes(busquedaCedula);
+                const fechaReg = data.periodo || '';
+                const coincideDesde = !fechaDesde || fechaReg >= fechaDesde;
+                const coincideHasta = !fechaHasta || fechaReg <= fechaHasta;
+                return coincideNombre && coincideCedula && coincideDesde && coincideHasta;
+            });
+
+            if (nominaSortDir === 'asc') registros.sort((a, b) => (a.data.periodo || '') < (b.data.periodo || '') ? -1 : 1);
+            else if (nominaSortDir === 'desc') registros.sort((a, b) => (a.data.periodo || '') > (b.data.periodo || '') ? -1 : 1);
+
+            const filas = registros.map(({ data }) => ({
+                'Cédula': data.cedula || '',
+                'Nombre': data.nombre || '',
+                'Usuario LiveTrade': data.usuarioLiveTrade || '',
+                'Puntos Efectivos': data.puntosEfectivos || 0,
+                'Neto a Pagar': data.netoPagar || 0,
+                'Período / Fecha': data.periodo || ''
+            }));
+
+            const libro = XLSX.utils.book_new();
+            const hoja = XLSX.utils.json_to_sheet(filas);
+            XLSX.utils.book_append_sheet(libro, hoja, "Nominas");
+            XLSX.writeFile(libro, "Historial_Nomina.xlsx");
+        }
+        const firebaseConfig = {
+          apiKey: "AIzaSyA0_WEfYBXwstpB_YDmtPsyAIok2FYbgfE",
+          authDomain: "nomina-60061.firebaseapp.com",
+          projectId: "nomina-60061",
+          storageBucket: "nomina-60061.firebasestorage.app",
+          messagingSenderId: "347284208179",
+          appId: "1:347284208179:web:870b6c044a3cd1657b8146",
+          measurementId: "G-LMFMN837ND"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let userRol = localStorage.getItem('userRol');
+        let userName = localStorage.getItem('userName');
+        let userCedula = localStorage.getItem('userCedula');
+        let userLiveTrade = localStorage.getItem('userLiveTrade');
+        let excelData = null; 
+
+        if (!userRol) { window.location.href = "index.html"; }
+
+        function actualizarUI() {
+            document.getElementById('navDocName').textContent = userName || 'Usuario';
+            document.getElementById('navDocRole').textContent = userRol || 'Empleado';
+
+            if (userRol === 'Administrador' || userRol === 'Recursos Humanos') {
+                document.getElementById('sectionAdmin').classList.remove('hidden');
+                document.getElementById('thAcciones').classList.remove('hidden');
+                document.getElementById('thCapacitacion').classList.remove('hidden');
+                document.getElementById('thAgregar18').classList.remove('hidden');
+            } else {
+                document.getElementById('sectionAdmin').classList.add('hidden');
+                document.getElementById('thAcciones').classList.add('hidden');
+                document.getElementById('thCapacitacion').classList.add('hidden');
+                document.getElementById('thAgregar18').classList.add('hidden');
+            }
+        }
+
+        // --- FUNCIONES CONTROLADORAS DE FECHAS (ROBUSTAS) ---
+        function obtenerFechaHoyISO() {
+            const hoy = new Date();
+            const dia = String(hoy.getDate()).padStart(2, '0');
+            const mes = String(hoy.getMonth() + 1).padStart(2, '0');
+            return `${hoy.getFullYear()}-${mes}-${dia}`;
+        }
+
+        // Convierte "YYYY-MM-DD" a "D/MM/YYYY" para mostrar bonito en la tabla
+        function formatearFechaATabla(fechaISO) {
+            if (!fechaISO || !fechaISO.includes("-")) return fechaISO;
+            const partes = fechaISO.split("-");
+            if (partes.length === 3) {
+                return `${parseInt(partes[2], 10)}/${parseInt(partes[1], 10)}/${partes[0]}`;
+            }
+            return fechaISO;
+        }
+
+        // Normaliza cualquier formato que venga del Excel a "YYYY-MM-DD"
+        function normalizarAFechaISO(fechaStr) {
+            if (!fechaStr) return obtenerFechaHoyISO();
+            const texto = String(fechaStr).trim();
+            
+            // Si ya viene como YYYY-MM-DD
+            if (texto.includes("-") && texto.split("-")[0].length === 4) {
+                return texto;
+            }
+            
+            // Si viene como D/M/YYYY o DD/MM/YYYY
+            if (texto.includes("/")) {
+                const partes = texto.split("/");
+                if (partes.length === 3) {
+                    const dia = partes[0].padStart(2, '0');
+                    const mes = partes[1].padStart(2, '0');
+                    const anio = partes[2];
+                    return `${anio}-${mes}-${dia}`;
+                }
+            }
+            return obtenerFechaHoyISO();
+        }
+
+        // --- BOTÓN: DESCARGAR PLANTILLA EXCEL ---
+        document.getElementById('downloadTemplateBtn').addEventListener('click', () => {
+            const estructuraPlantilla = [
+                {
+                    "Cedula": 100000,
+                    "Nombre": "Nombre Completo",
+                    "Usuario LiveTrade": "UsuarioLiveTrade",
+                    "Puntos efectivos": 5,
+                    "Neto a pagar": "",
+                    "Periodo": "2026-06-08" // Formato ISO estandarizado en la plantilla
+                }
+            ];
+            const libro = XLSX.utils.book_new();
+            const hoja = XLSX.utils.json_to_sheet(estructuraPlantilla);
+            XLSX.utils.book_append_sheet(libro, hoja, "Nomina");
+            XLSX.writeFile(libro, "Nomina_plantilla.xlsx");
+        });
+
+        // --- LECTURA DEL EXCEL ---
+        const fileInput = document.getElementById('excelFile');
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            document.getElementById('fileName').textContent = `Archivo seleccionado: ${file.name}`;
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                const data = evt.target.result;
+                const workbook = XLSX.read(data, { type: 'binary' });
+                excelData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+            };
+            reader.readAsBinaryString(file);
+        });
+
+        // --- PROCESAMIENTO Y SUBIDA MASIVA ---
+        document.getElementById('uploadBtn').addEventListener('click', async () => {
+            const periodoManual = document.getElementById('periodoInput').value; // Trae YYYY-MM-DD nativo
+            const status = document.getElementById('uploadStatus');
+            
+            if (!excelData) {
+                status.className = "text-sm text-red-500 font-semibold";
+                status.textContent = "Por favor selecciona un archivo de Excel válido.";
+                return;
+            }
+            
+            status.className = "text-sm text-blue-500 font-semibold";
+            status.textContent = "Procesando cálculos y subiendo a Firebase...";
+            
+            try {
+                const batch = writeBatch(db);
+                const fechaDeHoyISO = obtenerFechaHoyISO();
+                
+                excelData.forEach((fila) => {
+                    const puntos = Number(fila['Puntos efectivos']) || 0;
+                    
+                    let netoCalcular = Number(fila['Neto a pagar']);
+                    if (!netoCalcular || isNaN(netoCalcular)) {
+                        netoCalcular = puntos * 18000;
+                    }
+
+                    // Extraer y normalizar estrictamente a formato YYYY-MM-DD
+                    const periodoExcelRaw = fila['Periodo'] || fila['periodo'];
+                    const periodoFinalISO = periodoExcelRaw ? normalizarAFechaISO(periodoExcelRaw) : (periodoManual || fechaDeHoyISO);
+
+                    const nuevaNominaRef = doc(collection(db, "nominas")); 
+                    batch.set(nuevaNominaRef, {
+                        cedula: fila['Cedula'] || fila['cedula'] || 0,
+                        nombre: fila['Nombre'] || fila['nombre'] || 'Sin nombre',
+                        usuarioLiveTrade: fila['Usuario LiveTrade'] || 'No aplica',
+                        puntosEfectivos: puntos,
+                        netoPagar: netoCalcular,
+                        periodo: periodoFinalISO, // Se guarda en formato YYYY-MM-DD en DB
+                        fechaCarga: new Date()
+                    });
+                });
+                
+                await batch.commit();
+                status.className = "text-sm text-green-500 font-semibold";
+                status.textContent = "¡Carga masiva completada con éxito!";
+                
+                document.getElementById('excelFile').value = "";
+                document.getElementById('fileName').textContent = "";
+                document.getElementById('periodoInput').value = "";
+                excelData = null;
+                cargarNominasDesdeFirebase();
+                
+            } catch (e) {
+                console.error(e);
+                status.className = "text-sm text-red-500 font-semibold";
+                status.textContent = "Error al intentar subir la información a Firebase.";
+            }
+        });
+
+        // --- DATOS EN MEMORIA Y RENDERIZADO CON FILTROS ---
+        let nominasData = []; // Cache de todos los registros
+        let nominaCurrentPage = 1;
+        let nominaPageSize = 10;
+        let nominaSortDir = ''; // '' | 'asc' | 'desc'
+
+        window.toggleSortFecha = function() {
+            nominaSortDir = nominaSortDir === 'asc' ? 'desc' : 'asc';
+            const icon = document.getElementById('sortFechaIcon');
+            if (icon) icon.textContent = nominaSortDir === 'asc' ? '↑' : '↓';
+            nominaCurrentPage = 1;
+            renderTabla();
+        };
+
+        // Toggle colapsable Historial
+        document.getElementById('toggleHistorialBtn').addEventListener('click', () => {
+            const panel = document.getElementById('historialPanel');
+            const icon = document.getElementById('toggleHistorialIcon');
+            const hidden = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !hidden);
+            icon.style.transform = hidden ? 'rotate(180deg)' : '';
+        });
+
+        document.getElementById('pageSizeSelect').addEventListener('change', function() {
+            nominaPageSize = parseInt(this.value);
+            nominaCurrentPage = 1;
+            renderTabla();
+        });
+
+        function renderPaginacion(totalRegistros) {
+            const container = document.getElementById('nominaPaginacion');
+            const info = document.getElementById('nominaInfo');
+            const totalPages = Math.ceil(totalRegistros / nominaPageSize);
+            const inicio = (nominaCurrentPage - 1) * nominaPageSize + 1;
+            const fin = Math.min(nominaCurrentPage * nominaPageSize, totalRegistros);
+
+            info.textContent = totalRegistros > 0 ? `Mostrando ${inicio}–${fin} de ${totalRegistros}` : '';
+
+            container.innerHTML = '';
+            if (totalPages <= 1) return;
+
+            const btnClass = (active) => active
+                ? 'w-9 h-9 rounded font-bold text-sm bg-blue-600 text-white shadow'
+                : 'w-9 h-9 rounded font-semibold text-sm bg-white border border-gray-300 text-gray-700 hover:bg-blue-50 transition';
+            const disabledClass = 'w-9 h-9 rounded text-sm bg-white border border-gray-200 text-gray-300 cursor-not-allowed';
+
+            // « anterior
+            const prev = document.createElement('button');
+            prev.textContent = '«';
+            prev.className = nominaCurrentPage === 1 ? disabledClass : btnClass(false);
+            prev.disabled = nominaCurrentPage === 1;
+            prev.onclick = () => { nominaCurrentPage--; renderTabla(); };
+            container.appendChild(prev);
+
+            // Números de página (máx 7 visibles con ellipsis)
+            let pages = [];
+            if (totalPages <= 7) {
+                pages = Array.from({length: totalPages}, (_, i) => i + 1);
+            } else {
+                pages = [1];
+                if (nominaCurrentPage > 3) pages.push('...');
+                for (let i = Math.max(2, nominaCurrentPage - 1); i <= Math.min(totalPages - 1, nominaCurrentPage + 1); i++) pages.push(i);
+                if (nominaCurrentPage < totalPages - 2) pages.push('...');
+                pages.push(totalPages);
+            }
+
+            pages.forEach(p => {
+                const btn = document.createElement('button');
+                btn.textContent = p;
+                if (p === '...') {
+                    btn.className = 'w-9 h-9 text-sm text-gray-400 cursor-default';
+                    btn.disabled = true;
+                } else {
+                    btn.className = btnClass(p === nominaCurrentPage);
+                    btn.onclick = () => { nominaCurrentPage = p; renderTabla(); };
+                }
+                container.appendChild(btn);
+            });
+
+            // » siguiente
+            const next = document.createElement('button');
+            next.textContent = '»';
+            next.className = nominaCurrentPage === totalPages ? disabledClass : btnClass(false);
+            next.disabled = nominaCurrentPage === totalPages;
+            next.onclick = () => { nominaCurrentPage++; renderTabla(); };
+            container.appendChild(next);
+        }
+
+        function renderTabla() {
+            const tableBody = document.getElementById('nominaTableBody');
+            const busqueda = (document.getElementById('searchNombre')?.value || '').toLowerCase().trim();
+            const busquedaCedula = (document.getElementById('searchCedula')?.value || '').trim();
+            const fechaDesde = document.getElementById('filterFechaDesde')?.value || '';
+            const fechaHasta = document.getElementById('filterFechaHasta')?.value || '';
+
+            let registros = nominasData.filter(({ data }) => {
+                const coincideNombre = !busqueda || (data.nombre || '').toLowerCase().includes(busqueda);
+                const coincideCedula = !busquedaCedula || String(data.cedula || '').includes(busquedaCedula);
+                const fechaReg = data.periodo || '';
+                const coincideDesde = !fechaDesde || fechaReg >= fechaDesde;
+                const coincideHasta = !fechaHasta || fechaReg <= fechaHasta;
+                return coincideNombre && coincideCedula && coincideDesde && coincideHasta;
+            });
+
+            tableBody.innerHTML = '';
+
+            // Ordenar por fecha si hay dirección activa
+            if (nominaSortDir === 'asc') registros.sort((a, b) => (a.data.periodo || '') < (b.data.periodo || '') ? -1 : 1);
+            else if (nominaSortDir === 'desc') registros.sort((a, b) => (a.data.periodo || '') > (b.data.periodo || '') ? -1 : 1);
+
+            if (registros.length === 0) {
+                tableBody.innerHTML = `<tr><td colspan="10" class="p-4 text-center text-gray-400">No se encontraron registros con los filtros aplicados.</td></tr>`;
+                renderPaginacion(0);
+                return;
+            }
+
+            // Paginación
+            const totalRegistros = registros.length;
+            const totalPages = Math.ceil(totalRegistros / nominaPageSize);
+            if (nominaCurrentPage > totalPages) nominaCurrentPage = totalPages;
+            const inicio = (nominaCurrentPage - 1) * nominaPageSize;
+            const fin = inicio + nominaPageSize;
+            const pagina = registros.slice(inicio, fin);
+
+            pagina.forEach(({ data, id }) => {
+                let accionesHTML = '';
+                let capHTML = '';
+                let agregar18HTML = '';
+                if (userRol === 'Administrador' || userRol === 'Recursos Humanos') {
+                    accionesHTML = `
+                        <td class="p-3 border text-center flex justify-center gap-2">
+                            <button onclick="abrirModalEdicion('${id}', '${data.cedula}', '${data.nombre.replace(/'/g, "\'")}', '${data.usuarioLiveTrade}', ${data.puntosEfectivos}, ${data.netoPagar}, '${data.periodo}')" class="bg-amber-500 hover:bg-amber-600 text-white text-xs px-2 py-1 rounded font-semibold transition">Editar</button>
+                            <button onclick="eliminarRegistroNomina('${id}')" class="bg-red-500 hover:bg-red-600 text-white text-xs px-2 py-1 rounded font-semibold transition">Eliminar</button>
+                        </td>`;
+                    capHTML = `<td class="p-3 border text-center">
+                        <button onclick="adicionarCapacitacion('${id}', ${data.netoPagar})" class="bg-purple-600 hover:bg-purple-700 text-white text-xs px-3 py-1 rounded font-semibold transition whitespace-nowrap">+ Cap.</button>
+                    </td>`;
+                    agregar18HTML = `<td class="p-3 border text-center">
+                        <button onclick="agregar18000('${id}', ${data.netoPagar})" class="bg-orange-500 hover:bg-orange-600 text-white text-xs px-3 py-1 rounded font-semibold transition">+$18k</button>
+                    </td>`;
+                }
+                tableBody.innerHTML += `
+                    <tr class="border-b hover:bg-gray-50 text-gray-700">
+                        <td class="p-3 border">${data.cedula}</td>
+                        <td class="p-3 border font-medium text-gray-900">${data.nombre}</td>
+                        <td class="p-3 border">${data.usuarioLiveTrade || 'No aplica'}</td>
+                        <td class="p-3 border text-center font-semibold text-blue-600">${data.puntosEfectivos || 0}</td>
+                        <td class="p-3 border text-green-600 font-bold" id="neto-${id}">$${(data.netoPagar || 0).toLocaleString('es-CO')}</td>
+                        <td class="p-3 border"><span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold">${formatearFechaATabla(data.periodo)}</span></td>
+                        ${capHTML}
+                        ${agregar18HTML}
+                        ${accionesHTML}
+                    </tr>`;
+            });
+
+            renderPaginacion(totalRegistros);
+        }
+
+        async function cargarNominasDesdeFirebase() {
+            const tableBody = document.getElementById('nominaTableBody');
+            try {
+                const snap = await getDocs(collection(db, "nominas"));
+                nominasData = [];
+                snap.forEach(doc => nominasData.push({ id: doc.id, data: doc.data() }));
+                renderTabla();
+                renderHistorialGeneral();
+            } catch (error) {
+                console.error(error);
+                tableBody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-red-500">Error al cargar datos desde la base de datos.</td></tr>`;
+            }
+        }
+
+        // --- HISTORIAL GENERAL ---
+        function renderHistorialGeneral() {
+            const tbody = document.getElementById('generalTableBody');
+            const tfoot = document.getElementById('generalTableFoot');
+            const busqueda = (document.getElementById('searchGeneral')?.value || '').toLowerCase().trim();
+            const busquedaCed = (document.getElementById('searchGeneralCedula')?.value || '').trim();
+            const fechaDesde = document.getElementById('filterGeneralFechaDesde')?.value || '';
+            const fechaHasta = document.getElementById('filterGeneralFechaHasta')?.value || '';
+
+            // Agrupar por usuarioLiveTrade (o cédula si no hay usuario), aplicando filtro de fecha primero
+            const mapa = {};
+            nominasData.forEach(({ data }) => {
+                // Filtrar por fecha antes de agrupar
+                const fechaReg = data.periodo || '';
+                if (fechaDesde && fechaReg < fechaDesde) return;
+                if (fechaHasta && fechaReg > fechaHasta) return;
+
+                const key = (data.usuarioLiveTrade && data.usuarioLiveTrade !== 'No aplica')
+                    ? data.usuarioLiveTrade
+                    : String(data.cedula || 'sin-cedula');
+                if (!mapa[key]) {
+                    mapa[key] = {
+                        cedula: data.cedula || '',
+                        nombre: data.nombre || '',
+                        usuarioLiveTrade: data.usuarioLiveTrade || 'No aplica',
+                        totalPuntos: 0,
+                        totalNeto: 0,
+                        registros: 0
+                    };
+                }
+                mapa[key].totalPuntos += Number(data.puntosEfectivos) || 0;
+                mapa[key].totalNeto += Number(data.netoPagar) || 0;
+                mapa[key].registros += 1;
+                // Actualizar nombre/cédula con el último dato disponible
+                if (data.nombre) mapa[key].nombre = data.nombre;
+                if (data.cedula) mapa[key].cedula = data.cedula;
+            });
+
+            let filas = Object.values(mapa).filter(f => {
+                const coincideNombre = !busqueda ||
+                    (f.nombre || '').toLowerCase().includes(busqueda) ||
+                    (f.usuarioLiveTrade || '').toLowerCase().includes(busqueda);
+                const coincideCed = !busquedaCed || String(f.cedula || '').includes(busquedaCed);
+                return coincideNombre && coincideCed;
+            });
+
+            // Ordenar por mayor neto
+            filas.sort((a, b) => b.totalNeto - a.totalNeto);
+
+            tbody.innerHTML = '';
+            if (filas.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-gray-400">No se encontraron registros.</td></tr>`;
+                tfoot.innerHTML = '';
+                return;
+            }
+
+            const granTotal = filas.reduce((sum, f) => sum + f.totalNeto, 0);
+            const totalPuntosGlobal = filas.reduce((sum, f) => sum + f.totalPuntos, 0);
+            const totalRegistros = filas.reduce((sum, f) => sum + f.registros, 0);
+
+            filas.forEach(f => {
+                tbody.innerHTML += `
+                    <tr class="border-b hover:bg-teal-50 text-gray-700">
+                        <td class="p-3 border">${f.cedula}</td>
+                        <td class="p-3 border font-medium text-gray-900">${f.nombre}</td>
+                        <td class="p-3 border">${f.usuarioLiveTrade}</td>
+                        <td class="p-3 border text-center font-semibold text-blue-600">${f.totalPuntos.toLocaleString('es-CO')}</td>
+                        <td class="p-3 border text-center">
+                            <span class="bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded font-bold">${f.registros}</span>
+                        </td>
+                        <td class="p-3 border font-bold text-teal-700 text-base">$${f.totalNeto.toLocaleString('es-CO')}</td>
+                    </tr>`;
+            });
+
+            tfoot.innerHTML = `
+                <tr class="bg-teal-50 font-bold text-gray-800 text-sm border-t-2 border-teal-400">
+                    <td colspan="3" class="p-3 border text-right text-teal-800 uppercase tracking-wide">TOTALES GENERALES</td>
+                    <td class="p-3 border text-center text-blue-700">${totalPuntosGlobal.toLocaleString('es-CO')}</td>
+                    <td class="p-3 border text-center">${totalRegistros}</td>
+                    <td class="p-3 border text-teal-800 text-base">$${granTotal.toLocaleString('es-CO')}</td>
+                </tr>`;
+        }
+
+        window.exportarHistorialGeneral = function() {
+            const tabla = document.getElementById('tablaHistorialGeneral');
+            const libro = XLSX.utils.table_to_book(tabla, { sheet: "Historial General" });
+            XLSX.writeFile(libro, "Historial_General_Nomina.xlsx");
+        }
+
+
+
+        // Listeners de filtros
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('searchNombre')?.addEventListener('input', () => { nominaCurrentPage = 1; renderTabla(); });
+            document.getElementById('searchCedula')?.addEventListener('input', () => { nominaCurrentPage = 1; renderTabla(); });
+            document.getElementById('filterFechaDesde')?.addEventListener('change', () => { nominaCurrentPage = 1; renderTabla(); });
+            document.getElementById('filterFechaHasta')?.addEventListener('change', () => { nominaCurrentPage = 1; renderTabla(); });
+            document.getElementById('clearFiltersBtn')?.addEventListener('click', () => {
+                document.getElementById('searchNombre').value = '';
+                document.getElementById('searchCedula').value = '';
+                document.getElementById('filterFechaDesde').value = '';
+                document.getElementById('filterFechaHasta').value = '';
+                nominaCurrentPage = 1;
+                renderTabla();
+            });
+
+            // Filtros historial general
+            document.getElementById('searchGeneral')?.addEventListener('input', renderHistorialGeneral);
+            document.getElementById('searchGeneralCedula')?.addEventListener('input', renderHistorialGeneral);
+            document.getElementById('filterGeneralFechaDesde')?.addEventListener('change', renderHistorialGeneral);
+            document.getElementById('filterGeneralFechaHasta')?.addEventListener('change', renderHistorialGeneral);
+            document.getElementById('clearGeneralBtn')?.addEventListener('click', () => {
+                document.getElementById('searchGeneral').value = '';
+                document.getElementById('searchGeneralCedula').value = '';
+                document.getElementById('filterGeneralFechaDesde').value = '';
+                document.getElementById('filterGeneralFechaHasta').value = '';
+                renderHistorialGeneral();
+            });
+        });
+
+        // --- PRECIO CAPACITACIÓN (editable, persiste en memoria) ---
+        let precioCapacitacion = 67000;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('editPrecioCapBtn')?.addEventListener('click', () => {
+                document.getElementById('modalPrecioCap').classList.remove('hidden');
+                document.getElementById('inputPrecioCap').value = precioCapacitacion;
+            });
+            document.getElementById('cancelPrecioCapBtn')?.addEventListener('click', () => {
+                document.getElementById('modalPrecioCap').classList.add('hidden');
+            });
+            document.getElementById('savePrecioCapBtn')?.addEventListener('click', () => {
+                const nuevo = parseInt(document.getElementById('inputPrecioCap').value);
+                if (!isNaN(nuevo) && nuevo > 0) {
+                    precioCapacitacion = nuevo;
+                    document.getElementById('precioCapLabel').textContent = nuevo.toLocaleString('es-CO');
+                }
+                document.getElementById('modalPrecioCap').classList.add('hidden');
+            });
+        });
+
+        window.adicionarCapacitacion = async function(id, netoActual) {
+            const nuevoNeto = (netoActual || 0) + precioCapacitacion;
+            if (!confirm(`¿Adicionar capacitación ($${precioCapacitacion.toLocaleString('es-CO')}) al Neto a Pagar?\nNuevo total: $${nuevoNeto.toLocaleString('es-CO')}`)) return;
+            try {
+                await updateDoc(doc(db, "nominas", id), { netoPagar: nuevoNeto });
+                const reg = nominasData.find(r => r.id === id);
+                if (reg) reg.data.netoPagar = nuevoNeto;
+                renderTabla();
+                renderHistorialGeneral();
+            } catch(e) { alert("Error al guardar: " + e.message); }
+        }
+
+        window.agregar18000 = async function(id, netoActual) {
+            const nuevoNeto = (netoActual || 0) + 18000;
+            if (!confirm(`¿Adicionar $18.000 al Neto a Pagar?\nNuevo total: $${nuevoNeto.toLocaleString('es-CO')}`)) return;
+            try {
+                await updateDoc(doc(db, "nominas", id), { netoPagar: nuevoNeto });
+                const reg = nominasData.find(r => r.id === id);
+                if (reg) reg.data.netoPagar = nuevoNeto;
+                renderTabla();
+                renderHistorialGeneral();
+            } catch(e) { alert("Error al guardar: " + e.message); }
+        }
+
+        // --- FUNCIONES INTERACTIVAS DEL CRUD (GLOBALES) ---
+        window.eliminarRegistroNomina = async function(id) {
+            if (confirm("¿Estás completamente seguro de que deseas eliminar este registro de nómina?")) {
+                try {
+                    await deleteDoc(doc(db, "nominas", id));
+                    cargarNominasDesdeFirebase();
+                } catch (e) {
+                    alert("Error al intentar eliminar: " + e.message);
+                }
+            }
+        }
+
+        const editModal = document.getElementById('editModal');
+        window.abrirModalEdicion = function(id, cedula, nombre, usuario, puntos, neto, periodo) {
+            document.getElementById('editDocId').value = id;
+            document.getElementById('editCedula').value = cedula;
+            document.getElementById('editNombre').value = nombre;
+            document.getElementById('editUsuario').value = usuario;
+            document.getElementById('editPuntos').value = puntos;
+            document.getElementById('editNeto').value = neto;
+            
+            // Como ahora en Firebase se guarda como YYYY-MM-DD, entra directo al input date sin fallar
+            document.getElementById('editPeriodo').value = normalizarAFechaISO(periodo);
+            
+            editModal.classList.remove('hidden');
+        }
+
+        document.getElementById('cancelEditBtn').addEventListener('click', () => {
+            editModal.classList.add('hidden');
+        });
+
+        document.getElementById('saveEditBtn').addEventListener('click', async () => {
+            const id = document.getElementById('editDocId').value;
+            const cedula = document.getElementById('editCedula').value;
+            const nombre = document.getElementById('editNombre').value;
+            const usuario = document.getElementById('editUsuario').value;
+            const puntos = Number(document.getElementById('editPuntos').value) || 0;
+            let neto = Number(document.getElementById('editNeto').value);
+
+            if (!neto || isNaN(neto)) {
+                neto = puntos * 18000;
+            }
+
+            // Captura el valor YYYY-MM-DD del calendario directamente
+            const periodo = document.getElementById('editPeriodo').value || obtenerFechaHoyISO();
+
+            try {
+                await updateDoc(doc(db, "nominas", id), {
+                    cedula: cedula,
+                    nombre: nombre,
+                    usuarioLiveTrade: usuario,
+                    puntosEfectivos: puntos,
+                    netoPagar: neto,
+                    periodo: periodo // Guarda estructurado
+                });
+                editModal.classList.add('hidden');
+                cargarNominasDesdeFirebase(); // This already calls renderHistorialGeneral
+            } catch (e) {
+                alert("Error al guardar los cambios: " + e.message);
+            }
+        });
+
+        // --- ACTUALIZAR UI: mostrar botón agregar registro y sección usuarios según rol ---
+
+        // --- MODAL AGREGAR REGISTRO ---
+        const addRegistroModal = document.getElementById('addRegistroModal');
+
+        document.getElementById('addRegistroBtn').addEventListener('click', () => {
+            document.getElementById('addCedula').value = '';
+            document.getElementById('addNombre').value = '';
+            document.getElementById('addUsuarioLT').value = '';
+            document.getElementById('addPuntos').value = '';
+            document.getElementById('addNeto').value = '';
+            document.getElementById('addPeriodo').value = obtenerFechaHoyISO();
+            document.getElementById('addRegistroStatus').classList.add('hidden');
+            addRegistroModal.classList.remove('hidden');
+        });
+
+        document.getElementById('cancelAddRegistroBtn').addEventListener('click', () => {
+            addRegistroModal.classList.add('hidden');
+        });
+
+        document.getElementById('saveAddRegistroBtn').addEventListener('click', async () => {
+            const cedula = document.getElementById('addCedula').value.trim();
+            const nombre = document.getElementById('addNombre').value.trim();
+            const usuario = document.getElementById('addUsuarioLT').value.trim() || 'No aplica';
+            const puntos = Number(document.getElementById('addPuntos').value) || 0;
+            const netoInput = document.getElementById('addNeto').value;
+            const neto = (netoInput && !isNaN(Number(netoInput))) ? Number(netoInput) : puntos * 18000;
+            const periodo = document.getElementById('addPeriodo').value || obtenerFechaHoyISO();
+            const statusEl = document.getElementById('addRegistroStatus');
+
+            if (!cedula || !nombre) {
+                statusEl.textContent = 'Por favor completa Cédula y Nombre.';
+                statusEl.className = 'mt-3 text-sm font-semibold text-red-500';
+                statusEl.classList.remove('hidden');
+                return;
+            }
+
+            statusEl.textContent = 'Guardando...';
+            statusEl.className = 'mt-3 text-sm font-semibold text-blue-500';
+            statusEl.classList.remove('hidden');
+
+            try {
+                await addDoc(collection(db, "nominas"), {
+                    cedula: cedula,
+                    nombre: nombre,
+                    usuarioLiveTrade: usuario,
+                    puntosEfectivos: puntos,
+                    netoPagar: neto,
+                    periodo: periodo,
+                    fechaCarga: new Date()
+                });
+                statusEl.textContent = '¡Registro guardado exitosamente!';
+                statusEl.className = 'mt-3 text-sm font-semibold text-green-600';
+                setTimeout(() => addRegistroModal.classList.add('hidden'), 1200);
+                cargarNominasDesdeFirebase();
+            } catch(e) {
+                statusEl.textContent = 'Error al guardar: ' + e.message;
+                statusEl.className = 'mt-3 text-sm font-semibold text-red-500';
+            }
+        });
+
+        // --- PANEL USUARIOS ---
+        let usuariosData = [];
+
+        document.getElementById('toggleUsuariosBtn').addEventListener('click', () => {
+            const panel = document.getElementById('usuariosPanel');
+            const icon = document.getElementById('toggleUsuariosIcon');
+            const isHidden = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !isHidden);
+            icon.style.transform = isHidden ? 'rotate(180deg)' : '';
+            if (isHidden) cargarUsuariosDesdeFirebase();
+        });
+
+        document.getElementById('searchUsuarios').addEventListener('input', renderUsuarios);
+
+        async function cargarUsuariosDesdeFirebase() {
+            const tbody = document.getElementById('usuariosTableBody');
+            tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-400">Cargando usuarios...</td></tr>`;
+            try {
+                const snap = await getDocs(collection(db, "usuario"));
+                usuariosData = [];
+                snap.forEach(d => usuariosData.push({ id: d.id, data: d.data() }));
+                renderUsuarios();
+            } catch(e) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-red-500">Error al cargar usuarios: ${e.message}</td></tr>`;
+            }
+        }
+
+        function renderUsuarios() {
+            const tbody = document.getElementById('usuariosTableBody');
+            const busqueda = (document.getElementById('searchUsuarios')?.value || '').toLowerCase().trim();
+            let lista = usuariosData.filter(({ id, data }) => {
+                if (!busqueda) return true;
+                return id.toLowerCase().includes(busqueda) ||
+                    (data.Nombre || data.nombre || '').toLowerCase().includes(busqueda) ||
+                    (data.Rol || data.rol || '').toLowerCase().includes(busqueda);
+            });
+
+            tbody.innerHTML = '';
+            if (lista.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-400">No se encontraron usuarios.</td></tr>`;
+                return;
+            }
+
+            lista.forEach(({ id, data }) => {
+                const nombre = data.Nombre || data.nombre || '—';
+                const cedula = data.Cedula || data.cedula || '—';
+                const rol = data.Rol || data.rol || 'Empleado';
+                const rolBadge = rol === 'Administrador'
+                    ? 'bg-red-100 text-red-700'
+                    : rol === 'Recursos Humanos'
+                    ? 'bg-purple-100 text-purple-700'
+                    : 'bg-gray-100 text-gray-700';
+
+                const esAdmin = rol === 'Administrador';
+                const eliminarBtn = esAdmin
+                    ? `<button disabled title="No se puede eliminar un Administrador" class="bg-gray-300 text-gray-400 text-xs px-2 py-1 rounded font-semibold cursor-not-allowed opacity-60">Eliminar</button>`
+                    : `<button onclick="eliminarUsuario('${id}')" class="bg-red-500 hover:bg-red-600 text-white text-xs px-2 py-1 rounded font-semibold transition">Eliminar</button>`;
+
+                // Store user data safely in a hidden map, avoid inline JSON in onclick
+                tbody.innerHTML += `
+                    <tr class="border-b hover:bg-indigo-50 text-gray-700" data-user-id="${id}">
+                        <td class="p-3 border text-sm text-blue-700 font-medium">${id}</td>
+                        <td class="p-3 border">${nombre}</td>
+                        <td class="p-3 border">${cedula}</td>
+                        <td class="p-3 border">
+                            <span class="text-xs px-2 py-1 rounded font-bold ${rolBadge}">${rol}</span>
+                        </td>
+                        <td class="p-3 border text-center">
+                            <div class="flex justify-center gap-2">
+                                <button onclick="abrirModalEditarUsuario('${id}')" class="bg-amber-500 hover:bg-amber-600 text-white text-xs px-2 py-1 rounded font-semibold transition">Editar</button>
+                                ${eliminarBtn}
+                            </div>
+                        </td>
+                    </tr>`;
+            });
+        }
+
+        // --- MODAL USUARIOS ---
+        const userModal = document.getElementById('userModal');
+
+        document.getElementById('addUsuarioBtn').addEventListener('click', () => {
+            document.getElementById('userModalTitle').textContent = '👤 Agregar Usuario';
+            document.getElementById('userModalMode').value = 'add';
+            document.getElementById('userModalDocId').value = '';
+            document.getElementById('userEmail').value = '';
+            document.getElementById('userEmail').disabled = false;
+            document.getElementById('userEmailGroup').style.opacity = '1';
+            document.getElementById('userNombre').value = '';
+            document.getElementById('userCedulaField').value = '';
+            document.getElementById('userPasswordField').value = '';
+            document.getElementById('userPasswordHint').textContent = '(requerida para usuario nuevo)';
+            document.getElementById('userPasswordNote').classList.add('hidden');
+            document.getElementById('userRolField').value = 'Empleado';
+            document.getElementById('userModalStatus').classList.add('hidden');
+            userModal.classList.remove('hidden');
+        });
+
+        window.abrirModalEditarUsuario = function(id) {
+            const entry = usuariosData.find(u => u.id === id);
+            if (!entry) { alert('No se encontró el usuario.'); return; }
+            const data = entry.data;
+            document.getElementById('userModalTitle').textContent = '✏️ Editar Usuario';
+            document.getElementById('userModalMode').value = 'edit';
+            document.getElementById('userModalDocId').value = id;
+            document.getElementById('userEmail').value = id;
+            document.getElementById('userEmail').disabled = true;
+            document.getElementById('userEmailGroup').style.opacity = '0.6';
+            document.getElementById('userNombre').value = data.Nombre || data.nombre || '';
+            document.getElementById('userCedulaField').value = data.Cedula || data.cedula || '';
+            document.getElementById('userPasswordField').value = '';
+            document.getElementById('userPasswordHint').textContent = '(opcional)';
+            document.getElementById('userPasswordNote').classList.remove('hidden');
+            document.getElementById('userRolField').value = data.Rol || data.rol || 'Empleado';
+            document.getElementById('userModalStatus').classList.add('hidden');
+            userModal.classList.remove('hidden');
+        }
+
+        document.getElementById('cancelUserModalBtn').addEventListener('click', () => userModal.classList.add('hidden'));
+
+        document.getElementById('saveUserModalBtn').addEventListener('click', async () => {
+            const mode = document.getElementById('userModalMode').value;
+            const email = document.getElementById('userEmail').value.trim().toLowerCase();
+            const nombre = document.getElementById('userNombre').value.trim();
+            const cedula = document.getElementById('userCedulaField').value.trim();
+            const password = document.getElementById('userPasswordField').value;
+            const rol = document.getElementById('userRolField').value;
+            const statusEl = document.getElementById('userModalStatus');
+
+            if (!nombre || (mode === 'add' && !email)) {
+                statusEl.textContent = 'Email y Nombre son obligatorios.';
+                statusEl.className = 'mt-3 text-sm font-semibold text-red-500';
+                statusEl.classList.remove('hidden');
+                return;
+            }
+            if (mode === 'add' && !password) {
+                statusEl.textContent = 'La contraseña es obligatoria para un usuario nuevo.';
+                statusEl.className = 'mt-3 text-sm font-semibold text-red-500';
+                statusEl.classList.remove('hidden');
+                return;
+            }
+
+            statusEl.textContent = 'Guardando...';
+            statusEl.className = 'mt-3 text-sm font-semibold text-blue-500';
+            statusEl.classList.remove('hidden');
+
+            const payload = { Nombre: nombre, Rol: rol };
+            if (cedula) payload.Cedula = cedula;
+
+            try {
+                if (mode === 'add') {
+                    // Crear usuario en Firebase Auth
+                    const { createUserWithEmailAndPassword } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
+                    await createUserWithEmailAndPassword(auth, email, password);
+                    // Guardar datos en Firestore
+                    await setDoc(doc(db, "usuario", email), payload);
+                } else {
+                    const existingDocId = document.getElementById('userModalDocId').value;
+                    await updateDoc(doc(db, "usuario", existingDocId), payload);
+                    // Nota: cambiar contraseña desde admin requiere Firebase Admin SDK (backend)
+                    if (password) {
+                        statusEl.textContent = '✅ Datos guardados. Nota: el cambio de contraseña solo puede hacerlo el propio usuario desde su sesión.';
+                        statusEl.className = 'mt-3 text-sm font-semibold text-amber-600';
+                        statusEl.classList.remove('hidden');
+                        cargarUsuariosDesdeFirebase();
+                        return;
+                    }
+                }
+                statusEl.textContent = '¡Usuario guardado exitosamente!';
+                statusEl.className = 'mt-3 text-sm font-semibold text-green-600';
+                setTimeout(() => userModal.classList.add('hidden'), 1200);
+                cargarUsuariosDesdeFirebase();
+            } catch(e) {
+                let msg = e.message;
+                if (e.code === 'auth/email-already-in-use') msg = 'Este email ya tiene una cuenta registrada.';
+                if (e.code === 'auth/weak-password') msg = 'La contraseña debe tener al menos 6 caracteres.';
+                if (e.code === 'auth/invalid-email') msg = 'El formato del email no es válido.';
+                statusEl.textContent = 'Error: ' + msg;
+                statusEl.className = 'mt-3 text-sm font-semibold text-red-500';
+            }
+        });
+
+        window.eliminarUsuario = async function(id) {
+            if (!confirm(`¿Eliminar al usuario "${id}"? Esta acción no se puede deshacer.`)) return;
+            try {
+                await deleteDoc(doc(db, "usuario", id));
+                cargarUsuariosDesdeFirebase();
+            } catch(e) {
+                alert('Error al eliminar: ' + e.message);
+            }
+        }
+
+        // Hook actualizarUI para mostrar nuevos elementos por rol
+        const _origActualizarUIRef = actualizarUI;
+        actualizarUI = function() {
+            _origActualizarUIRef();
+            if (userRol === 'Administrador' || userRol === 'Recursos Humanos') {
+                document.getElementById('addRegistroBtn').classList.remove('hidden');
+            }
+            if (userRol === 'Administrador') {
+                document.getElementById('sectionUsuarios').classList.remove('hidden');
+            }
+        };
+
+        // --- MANEJO DE AUTENTICACIÓN ---
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                const emailOriginal = user.email.trim();
+                const emailMinuscula = emailOriginal.toLowerCase();
+                try {
+                    let userDocRef = doc(db, "usuario", emailOriginal);
+                    let userDoc = await getDoc(userDocRef);
+
+                    if (!userDoc.exists() && emailOriginal !== emailMinuscula) {
+                        userDocRef = doc(db, "usuario", emailMinuscula);
+                        userDoc = await getDoc(userDocRef);
+                    }
+
+                    if (userDoc.exists()) {
+                        const userData = userDoc.data();
+                        userRol = userData.Rol || userData.rol || "Empleado";
+                        userName = userData.Nombre || userData.nombre || user.displayName;
+                        userCedula = userData.Cedula || userData.cedula || "";
+                        userLiveTrade = userData.UsuarioLiveTrade || userData.usuarioLiveTrade || userData.Usuario || userData.usuario || "";
+                        localStorage.setItem('userRol', userRol);
+                        localStorage.setItem('userName', userName);
+                        localStorage.setItem('userCedula', userCedula);
+                        localStorage.setItem('userLiveTrade', userLiveTrade);
+                    }
+                } catch (err) { console.error(err); }
+                actualizarUI();
+                cargarNominasDesdeFirebase();
+            } else {
+                window.location.href = "index.html";
+            }
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            signOut(auth).then(() => { localStorage.clear(); window.location.href = "index.html"; });
+        });
+    </script>
+    <!-- Modal AGREGAR registro de nómina -->
+    <div id="addRegistroModal" class="fixed inset-0 bg-gray-900 bg-opacity-50 flex items-center justify-center hidden z-50">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md m-4">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">➕ Agregar Registro de Nómina</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Cédula</label>
+                    <input type="text" id="addCedula" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" placeholder="Número de cédula" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Nombre</label>
+                    <input type="text" id="addNombre" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" placeholder="Nombre completo" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Usuario LiveTrade</label>
+                    <input type="text" id="addUsuarioLT" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" placeholder="Usuario LiveTrade (opcional)" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Puntos Efectivos</label>
+                    <input type="number" id="addPuntos" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" placeholder="0" min="0" />
+                    <p class="text-xs text-gray-400 mt-1">Si no ingresas Neto, se calculará automáticamente (puntos × $18.000)</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Neto a Pagar ($) <span class="text-gray-400 font-normal text-xs">(opcional)</span></label>
+                    <input type="number" id="addNeto" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" placeholder="Dejar vacío para calcular auto" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Período / Fecha</label>
+                    <input type="date" id="addPeriodo" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+            </div>
+            <p id="addRegistroStatus" class="mt-3 text-sm font-semibold hidden"></p>
+            <div class="mt-6 flex gap-3 justify-end">
+                <button id="cancelAddRegistroBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded text-sm font-medium transition">Cancelar</button>
+                <button id="saveAddRegistroBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-semibold transition">Guardar Registro</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal AGREGAR / EDITAR usuario -->
+    <div id="userModal" class="fixed inset-0 bg-gray-900 bg-opacity-50 flex items-center justify-center hidden z-50">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md m-4">
+            <h3 id="userModalTitle" class="text-lg font-bold text-gray-800 mb-4">👤 Agregar Usuario</h3>
+            <input type="hidden" id="userModalMode" value="add" />
+            <input type="hidden" id="userModalDocId" value="" />
+            <div class="space-y-4">
+                <div id="userEmailGroup">
+                    <label class="block text-sm font-medium text-gray-700">Email <span class="text-red-500">*</span></label>
+                    <input type="email" id="userEmail" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-indigo-500" placeholder="correo@ejemplo.com" />
+                    <p class="text-xs text-gray-400 mt-1">El email es el ID del documento en Firestore.</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Nombre <span class="text-red-500">*</span></label>
+                    <input type="text" id="userNombre" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Nombre completo" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Cédula</label>
+                    <input type="text" id="userCedulaField" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Número de cédula" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Contraseña <span id="userPasswordHint" class="text-gray-400 font-normal text-xs">(requerida para usuario nuevo)</span></label>
+                    <input type="password" id="userPasswordField" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Contraseña" autocomplete="new-password" />
+                    <p id="userPasswordNote" class="text-xs text-gray-400 mt-1 hidden">Dejar vacío para no cambiar la contraseña.</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Rol <span class="text-red-500">*</span></label>
+                    <select id="userRolField" class="mt-1 p-2 w-full border rounded outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                        <option value="Empleado">Empleado</option>
+                        <option value="Recursos Humanos">Recursos Humanos</option>
+                        <option value="Administrador">Administrador</option>
+                    </select>
+                </div>
+            </div>
+            <p id="userModalStatus" class="mt-3 text-sm font-semibold hidden"></p>
+            <div class="mt-6 flex gap-3 justify-end">
+                <button id="cancelUserModalBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded text-sm font-medium transition">Cancelar</button>
+                <button id="saveUserModalBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded text-sm font-semibold transition">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal editar precio capacitación -->
+    <div id="modalPrecioCap" class="fixed inset-0 bg-gray-900 bg-opacity-50 flex items-center justify-center hidden z-50">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-sm m-4">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">✏️ Editar precio de Capacitación</h3>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Nuevo precio ($)</label>
+            <input type="number" id="inputPrecioCap" class="p-2 w-full border rounded outline-none focus:ring-2 focus:ring-purple-500 text-sm" min="0" />
+            <div class="mt-5 flex gap-3 justify-end">
+                <button id="cancelPrecioCapBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded text-sm font-medium transition">Cancelar</button>
+                <button id="savePrecioCapBtn" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded text-sm font-semibold transition">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
